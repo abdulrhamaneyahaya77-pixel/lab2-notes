@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ipc-5: FileProvider отдаёт только cacheDir/exports/ (туда пишет NoteExporter).
+     Фото (filesDir/photos) и база данных через провайдер недоступны. -->
+<paths>
+    <cache-path
+        name="exports"
+        path="exports/" />
+</paths>

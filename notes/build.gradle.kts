@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Бонус (App Link): хост, на котором лежит /.well-known/assetlinks.json.
+// Задаётся в gradle.properties (appLinkHost=<user>.github.io) или через -PappLinkHost=...
+val appLinkHost: String = (project.findProperty("appLinkHost") as String?) ?: "your-username.github.io"
+
 android {
     namespace = "edu.androidsec.notes"
     compileSdk = 37
@@ -16,6 +20,9 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        manifestPlaceholders["appLinkHost"] = appLinkHost
+        buildConfigField("String", "APP_LINK_HOST", "\"$appLinkHost\"")
     }
 
     buildTypes {
@@ -30,6 +37,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

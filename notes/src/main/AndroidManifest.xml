@@ -2,23 +2,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- TODO(ipc-1): разрешения.
-         Лекция 5, блоки «Protection levels» и «Изменения 2020–2024: scoped storage, photo picker,
-         POST_NOTIFICATIONS»; проверяется шагом 1 чек-листа.
-
-         Ниже перечислены разрешения, которые могут показаться нужными. Раскомментируйте только те,
-         без которых приложение не работает; остальные оставьте закомментированными или удалите.
-         Напоминание показывается уведомлением; фото выбирается системным Photo Picker.
-
+    <!-- ipc-1: единственное разрешение, без которого приложение не работает.
+         Напоминание показывается уведомлением (runtime-разрешение с API 33).
+         CAMERA, READ_MEDIA_IMAGES, READ_EXTERNAL_STORAGE не нужны: фото выбирается системным
+         Photo Picker, который сам выдаёт временное право на чтение одного выбранного файла. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    -->
 
-    <!-- TODO(ipc-6): объявите здесь собственное разрешение
-         edu.androidsec.notes.permission.READ_NOTES с protectionLevel="signature"
-         (см. TitlesProvider.kt). -->
+    <!-- ipc-6: собственное разрешение уровня signature. Система выдаёт его только приложениям,
+         подписанным тем же ключом, что и «Заметки»; пользователь его выдать не может. -->
+    <permission
+        android:name="edu.androidsec.notes.permission.READ_NOTES"
+        android:description="@string/permission_read_notes_description"
+        android:label="@string/permission_read_notes_label"
+        android:protectionLevel="signature" />
 
     <application
         android:name=".NotesApp"
@@ -28,14 +24,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Notes">
 
-        <!-- TODO(ipc-1): у КАЖДОГО компонента в итоговом (merged) манифесте должен быть явно
-             задан android:exported, а экспортированы только лаунчер, провайдер заголовков и
-             компоненты, закрытые разрешением уровня signature.
-             Merged manifest включает компоненты библиотек: посмотрите его во вкладке
-             Merged Manifest в Android Studio или командой scripts/check.sh manifest.
-             Для каждого экспортированного компонента библиотеки разберитесь, кто может его
-             вызвать. Ненужный компонент убирается через tools:node="remove"; на защите
-             объясните, почему убрали или оставили. -->
+        <!-- ipc-1: экспортирована, потому что это лаунчер и цель deep link. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -45,18 +34,70 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- TODO(ipc-3): intent-filter для deep link notes://note/<id> (см. NoteDeepLink.kt). -->
+            <!-- ipc-3: notes://note/<id>. Фильтр только доставляет интент; сам id — недоверенный
+                 ввод и проверяется в NoteDeepLink.parse(). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="note"
+                    android:scheme="notes" />
+            </intent-filter>
+
+            <!-- Бонус: проверенная App Link https://<host>/note/<id>.
+                 Хост задаётся свойством appLinkHost в gradle.properties; на нём должен лежать
+                 /.well-known/assetlinks.json (шаблон: applink/.well-known/assetlinks.json). -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${appLinkHost}" />
+                <data android:pathPrefix="/note/" />
+            </intent-filter>
         </activity>
 
-        <!-- TODO(ipc-4): объявите ресивер .reminder.ReminderActionReceiver, закрытый для других
-             приложений (см. ReminderActionReceiver.kt). -->
+        <!-- ipc-4: ресивер кнопки «Готово». Не экспортирован и без intent-filter: его вызывает
+             только наш PendingIntent с явным интентом (система отправляет его от имени нашего
+             приложения), поэтому другим приложениям и adb shell он недоступен. -->
+        <receiver
+            android:name=".reminder.ReminderActionReceiver"
+            android:exported="false" />
 
-        <!-- TODO(ipc-5): объявите androidx.core.content.FileProvider с authority
-             edu.androidsec.notes.files (см. ShareNote.kt). -->
+        <!-- ipc-5: FileProvider не экспортирован. Доступ к файлу получатель получает только
+             через временное право на конкретный URI (FLAG_GRANT_READ_URI_PERMISSION).
+             file_paths.xml открывает один каталог: cacheDir/exports/. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="edu.androidsec.notes.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
-        <!-- TODO(ipc-6): объявите провайдер .provider.TitlesProvider с authority
-             edu.androidsec.notes.provider, защищённый signature-разрешением
-             (см. TitlesProvider.kt). -->
+        <!-- ipc-6: провайдер заголовков. Экспортирован (иначе клиент его не увидит), но закрыт
+             signature-разрешением и на чтение, и на запись (android:permission, а не только
+             readPermission). grantUriPermissions не включаем: права на URI никому не передаются. -->
+        <provider
+            android:name=".provider.TitlesProvider"
+            android:authorities="edu.androidsec.notes.provider"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="edu.androidsec.notes.permission.READ_NOTES" />
+
+        <!-- ipc-1: компонент библиотеки androidx.profileinstaller. В merged manifest он
+             экспортирован (exported=true) и закрыт android.permission.DUMP (signature|privileged|
+             development), то есть вызвать его может только система или adb shell. Он нужен лишь
+             для ручной установки baseline-профилей через adb и для макробенчмарков; обычная
+             установка профиля идёт через ProfileInstallerInitializer (androidx.startup), а не
+             через этот ресивер. Приложению он не нужен, поэтому убираем: меньше экспортированных
+             компонентов, меньше поверхность атаки. -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
     </application>
 
 </manifest>

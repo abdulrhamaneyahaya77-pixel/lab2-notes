@@ -3,6 +3,7 @@ package edu.androidsec.notes.deeplink
 import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
+import edu.androidsec.notes.BuildConfig
 
 /** Что пришло во входящем интенте Activity. */
 sealed interface IncomingNote {
@@ -17,32 +18,46 @@ sealed interface IncomingNote {
 }
 
 /**
- * TODO(ipc-3): deep link `notes://note/<id>`.
+ * ipc-3: deep link `notes://note/<id>` (и бонус: App Link `https://<host>/note/<id>`).
  *
- * Лекция 6, блок «Deep links и App Links»; проверяется шагом 4 чек-листа.
- *
- * 1. В манифесте добавьте `MainActivity` intent-filter с действием VIEW, категориями DEFAULT и
- *    BROWSABLE и данными `scheme="notes"`, `host="note"`.
- * 2. Реализуйте [parse]: данные интента — недоверенный ввод. Принимайте только схему `notes`,
- *    хост `note` и ровно один сегмент пути, который разбирается в положительное Long.
- *    Всё остальное — [IncomingNote.Invalid]: приложение показывает сообщение и не падает
- *    (обработка [IncomingNote] в `NotesNavHost` уже есть).
- * 3. Несуществующий id (`notes://note/999999`) не должен ронять экран заметки и не должен
- *    открывать пустой редактор: см. TODO(ipc-3) в `NoteViewModel`.
- *
- * Проверка: `adb shell am start -a android.intent.action.VIEW -d notes://note/1`,
- * затем то же с `999999`, `abc` и пустым id; в logcat не должно быть `FATAL EXCEPTION`.
- *
- * Сейчас это заглушка: любой интент считается обычным запуском.
+ * MainActivity экспортирована, поэтому интент может прислать кто угодно, в том числе явным
+ * интентом в обход intent-filter. Данные интента — недоверенный ввод: принимается только
+ * точный формат, всё остальное — [IncomingNote.Invalid] (сообщение, без падения и без
+ * открытия экрана заметки).
  */
 object NoteDeepLink {
     const val SCHEME = "notes"
     const val HOST = "note"
 
+    private const val HTTPS = "https"
+    private const val HTTPS_PATH = "note"
+
+    /** Только цифры, без знака, пробелов и ведущего «+»; 18 цифр всегда помещаются в Long. */
+    private val ID_REGEX = Regex("^[0-9]{1,18}$")
+
     /** Ссылка на заметку в фиксированном формате `notes://note/<id>`. */
     fun uriFor(noteId: Long): Uri = "$SCHEME://$HOST/$noteId".toUri()
 
     fun parse(intent: Intent?): IncomingNote {
-        return IncomingNote.None
+        // Обычный запуск из лаунчера: действие MAIN, данных нет.
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return IncomingNote.None
+        val uri = intent.data ?: return IncomingNote.None
+
+        val segments = runCatching { uri.pathSegments }.getOrNull() ?: return IncomingNote.Invalid
+        val rawId = when {
+            // notes://note/<id>: ровно один сегмент пути.
+            uri.scheme == SCHEME && uri.host == HOST && segments.size == 1 -> segments[0]
+
+            // https://<appLinkHost>/note/<id>
+            uri.scheme == HTTPS && uri.host == BuildConfig.APP_LINK_HOST &&
+                segments.size == 2 && segments[0] == HTTPS_PATH -> segments[1]
+
+            else -> return IncomingNote.Invalid
+        }
+
+        if (!ID_REGEX.matches(rawId)) return IncomingNote.Invalid
+        val id = rawId.toLongOrNull() ?: return IncomingNote.Invalid
+        // id == 0 в приложении означает «новая заметка»: по ссылке её открывать нельзя.
+        return if (id > 0L) IncomingNote.Open(id) else IncomingNote.Invalid
     }
 }

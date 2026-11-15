@@ -1,10 +1,14 @@
 package edu.androidsec.notes.reminder
 
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import edu.androidsec.notes.MainActivity
 import edu.androidsec.notes.R
+import edu.androidsec.notes.deeplink.NoteDeepLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -14,20 +18,10 @@ import kotlinx.coroutines.launch
  * Планировщик напоминаний. Для лабораторной достаточно задержки в корутине уровня процесса:
  * настоящие напоминания делаются через AlarmManager/WorkManager, это тема другой работы.
  *
- * TODO(ipc-4): уведомление с PendingIntent.
- *
- * Лекция 6, блок «PendingIntent и mutability (Android 12/14)»; проверяется шагом 5 чек-листа.
- *
- * Сейчас уведомление строится без PendingIntent: нажатие на него ничего не делает, кнопки
- * «Готово» нет. Нужно:
- * - нажатие на уведомление открывает нужную заметку: `setContentIntent` с
- *   `PendingIntent.getActivity`, ЯВНЫЙ интент на `MainActivity` (компонент указан классом,
- *   данные — `NoteDeepLink.uriFor(noteId)`, действие VIEW) и флаг `FLAG_IMMUTABLE`;
- * - кнопка «Готово» (`addAction`, строка `reminder_action_done`): `PendingIntent.getBroadcast`
- *   с явным интентом на [ReminderActionReceiver], действием [ReminderActionReceiver.ACTION_DONE],
- *   extra [ReminderActionReceiver.EXTRA_NOTE_ID] и тем же `FLAG_IMMUTABLE`;
- * - подумайте, почему неизменяемый PendingIntent важен: получатель не сможет подменить
- *   компонент или extras.
+ * ipc-4: оба PendingIntent — с `FLAG_IMMUTABLE` и ЯВНЫМ интентом (компонент указан классом).
+ * PendingIntent — это право выполнить интент от имени нашего приложения. Если бы он был
+ * изменяемым или неявным, получатель (система уведомлений, другое приложение) мог бы дописать
+ * в него компонент, действие или extras и выполнить чужой интент с нашими правами.
  */
 class ReminderScheduler(
     private val context: Context,
@@ -62,9 +56,36 @@ class ReminderScheduler(
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setContentIntent(openNotePendingIntent(noteId))
+            .addAction(
+                0,
+                context.getString(R.string.reminder_action_done),
+                donePendingIntent(noteId),
+            )
             .build()
 
         NotificationManagerCompat.from(context).notify(noteId.toInt(), notification)
+    }
+
+    /** Нажатие на уведомление: явный интент на MainActivity с той же ссылкой, что и deep link. */
+    private fun openNotePendingIntent(noteId: Long): PendingIntent {
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            NoteDeepLink.uriFor(noteId),
+            context,
+            MainActivity::class.java,
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(context, noteId.toInt(), intent, PENDING_FLAGS)
+    }
+
+    /** Кнопка «Готово»: явный интент на закрытый ресивер. */
+    private fun donePendingIntent(noteId: Long): PendingIntent {
+        val intent = Intent(context, ReminderActionReceiver::class.java)
+            .setAction(ReminderActionReceiver.ACTION_DONE)
+            .putExtra(ReminderActionReceiver.EXTRA_NOTE_ID, noteId)
+        // requestCode = id заметки: extras не участвуют в сравнении PendingIntent,
+        // без разного requestCode все уведомления делили бы один PendingIntent.
+        return PendingIntent.getBroadcast(context, noteId.toInt(), intent, PENDING_FLAGS)
     }
 
     companion object {
@@ -72,5 +93,6 @@ class ReminderScheduler(
         /** Id канала фиксирован заданием. */
         const val CHANNEL_ID = "reminders"
         const val DEFAULT_DELAY_MILLIS = 10_000L
+        private const val PENDING_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     }
 }
