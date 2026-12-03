@@ -2,6 +2,7 @@ package edu.androidsec.notes.di
 
 import android.content.Context
 import edu.androidsec.notes.data.NotesRepository
+import edu.androidsec.notes.data.PendingDeletions
 import edu.androidsec.notes.data.RoomNotesRepository
 import edu.androidsec.notes.data.db.NotesDatabase
 import edu.androidsec.notes.photo.PhotoStore
@@ -17,11 +18,16 @@ import kotlinx.coroutines.SupervisorJob
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    /** Время старта процесса: удаления, помеченные раньше, считаются прерванными. */
+    val processStartedAt: Long = System.currentTimeMillis()
+
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val database: NotesDatabase by lazy { NotesDatabase.create(appContext) }
 
     val notesRepository: NotesRepository by lazy { RoomNotesRepository(database.noteDao()) }
+
+    val pendingDeletions: PendingDeletions by lazy { PendingDeletions(notesRepository, appScope) }
 
     val photoStore: PhotoStore by lazy { PhotoStore(appContext) }
 

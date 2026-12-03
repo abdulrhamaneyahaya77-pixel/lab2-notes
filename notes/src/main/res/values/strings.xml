@@ -55,4 +55,33 @@
     <!-- Провайдер заголовков -->
     <string name="permission_read_notes_label">Чтение заголовков заметок</string>
     <string name="permission_read_notes_description">Позволяет приложениям с той же подписью читать список заголовков заметок.</string>
+    <!-- ЛР3: поля, правила ввода -->
+    <string name="note_field_tags">Теги</string>
+    <string name="note_tags_hint">До 5 тегов через пробел: a-z, 0-9 и «-», каждый 1–20 символов</string>
+    <string name="error_title_too_long">Заголовок — не больше 100 символов</string>
+    <string name="error_title_multiline">Заголовок — одна строка, перевод строки не допускается</string>
+    <string name="error_body_too_long">Текст — не больше 5000 символов</string>
+    <string name="error_tag_invalid_chars">В тегах допустимы только a-z, 0-9, «-» и пробел между тегами</string>
+    <string name="error_tag_too_long">Тег — не длиннее 20 символов</string>
+    <string name="error_tag_empty">Пустой тег: лишний пробел в начале или два пробела подряд</string>
+    <string name="error_too_many_tags">Не больше 5 тегов</string>
+    <string name="note_invalid">Заметка не сохранена: исправьте поля, отмеченные красным</string>
+
+    <!-- ЛР3: секретные заметки -->
+    <string name="note_secret">Секретная заметка</string>
+    <string name="note_secret_hint">Без скриншотов, без текста в списке и в напоминании</string>
+    <string name="note_secret_icon">Секретная заметка</string>
+    <string name="note_copy">Копировать текст</string>
+    <string name="note_copied">Текст скопирован</string>
+    <string name="reminder_secret_text">Напоминание о секретной заметке</string>
+
+    <!-- ЛР3: удаление с отменой -->
+    <string name="note_undo">Отменить</string>
+
+    <!-- ЛР3: поиск -->
+    <string name="search_title">Поиск</string>
+    <string name="search_hint">Заголовок или текст</string>
+    <string name="search_empty">Ничего не найдено</string>
+    <string name="sort_title">По заголовку</string>
+    <string name="sort_updated">Сначала новые</string>
 </resources>

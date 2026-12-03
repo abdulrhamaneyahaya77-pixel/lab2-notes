@@ -29,13 +29,23 @@ class ReminderScheduler(
 ) {
     private val jobs = HashMap<Long, Job>()
 
-    fun schedule(noteId: Long, title: String, delayMillis: Long = DEFAULT_DELAY_MILLIS) {
-        val text = title.ifBlank { context.getString(R.string.note_untitled) }
+    fun schedule(
+        noteId: Long,
+        title: String,
+        isSecret: Boolean = false,
+        delayMillis: Long = DEFAULT_DELAY_MILLIS,
+    ) {
+        // ЛР3, пункт 6: заголовок секретной заметки в уведомление не попадает.
+        val text = if (isSecret) {
+            context.getString(R.string.reminder_secret_text)
+        } else {
+            title.ifBlank { context.getString(R.string.note_untitled) }
+        }
         synchronized(jobs) {
             jobs.remove(noteId)?.cancel()
             jobs[noteId] = scope.launch {
                 delay(delayMillis)
-                showNotification(noteId, text)
+                showNotification(noteId, text, isSecret)
             }
         }
     }
@@ -44,7 +54,7 @@ class ReminderScheduler(
         synchronized(jobs) { jobs.remove(noteId)?.cancel() }
     }
 
-    private fun showNotification(noteId: Long, title: String) {
+    private fun showNotification(noteId: Long, title: String, isSecret: Boolean) {
         if (!context.hasNotificationPermission()) {
             Log.w(TAG, "POST_NOTIFICATIONS not granted, reminder for note $noteId dropped")
             return
@@ -56,6 +66,9 @@ class ReminderScheduler(
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setVisibility(
+                if (isSecret) NotificationCompat.VISIBILITY_SECRET else NotificationCompat.VISIBILITY_PRIVATE,
+            )
             .setContentIntent(openNotePendingIntent(noteId))
             .addAction(
                 0,

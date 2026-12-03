@@ -346,11 +346,11 @@ Permissions:
 
 Клиент, подписанный тем же ключом, что и «Заметки», видит заголовки:
 
-![Тот же ключ](docs/client-same-key.jpg)
+![Тот же ключ](Docs/client-same-key.jpg)
 
 Клиент, подписанный другим ключом (`other.jks`), получает `SecurityException`:
 
-![Другой ключ](docs/client-other-key.jpg)
+![Другой ключ](Docs/client-other-key.jpg)
 
 ## Бонус: проверенная App Link
 
@@ -369,3 +369,31 @@ $ adb shell am start -a android.intent.action.VIEW -d "https://abdulrhamaneyahay
 Starting: Intent { act=android.intent.action.VIEW dat=https://abdulrhamaneyahaya77-pixel.github.io/... }
 Warning: Activity not started, intent has been delivered to currently running top-most instance.
 ```
+
+---
+
+# Лабораторная работа #3. Ввод, SQL, удаление с отменой, секретные заметки
+
+Ветка `lr3`, ответвлена от решения ЛР2.
+
+| Пункт | Решение | Файлы |
+|---|---|---|
+| 1. Поля ввода | Поля — `TextFieldState`; `RejectingInputTransformation` пропускает правку только если весь текст после неё проходит белый список, иначе откатывает её целиком (`revertAllChanges`) и показывает причину под полем. Заголовок ≤ 100, одна строка; текст ≤ 5000; теги — до 5 через пробел, каждый 1–20 символов из `a-z`, `0-9`, `-`. | `ui/input/RejectingInputTransformation.kt`, `ui/note/NoteScreen.kt`, `ui/note/NoteViewModel.kt` |
+| 2. Проверка в репозитории | Правила вынесены в `NoteRules`; `RoomNotesRepository.save()` проверяет их ещё раз и бросает `InvalidNoteException` — недопустимая заметка не попадает в базу. Тесты: допустимые значения, длина, символы, плохой тег, лишние теги. | `domain/NoteRules.kt`, `data/NotesRepository.kt`, `test/.../NoteRulesTest.kt`, `test/.../RoomNotesRepositoryTest.kt` |
+| 3. Миграция | Версия 1 → 2: `ALTER TABLE … ADD COLUMN` для `tags`, `is_secret`, `deleted_at`. `fallbackToDestructiveMigration` не используется; тест создаёт базу версии 1 и проверяет, что заметка сохранилась. | `data/db/Migrations.kt`, `data/db/NotesDatabase.kt`, `androidTest/.../MigrationTest.kt` |
+| 4. Поиск и сортировка | Экран поиска (значок лупы в списке). Строка запроса экранируется (`%`, `_`, `\`) и передаётся параметром в `LIKE :pattern ESCAPE '\'`. Две сортировки — два готовых `@Query`, без `@RawQuery` и без подстановки имён колонок. | `data/Search.kt`, `data/db/NoteDao.kt`, `ui/search/`, `androidTest/.../NoteSearchDaoTest.kt` |
+| 5. Удаление с отменой | «Удалить» ставит `deleted_at`, заметка исчезает из списка; снэкбар «Заметка удалена» / «Отменить»; через 5 с строка удаляется окончательно. «Отменить» снимает пометку. Если процесс убит раньше, при запуске пометки, поставленные до старта процесса, снимаются — заметка не теряется. | `data/PendingDeletions.kt`, `ui/list/`, `NotesApp.kt` |
+| 6. Секретные заметки | Переключатель «Секретная заметка». Для неё: `FLAG_SECURE` (+ `setRecentsScreenshotEnabled(false)` на API 33+) только пока открыт её экран; в списке и поиске — заголовок и замок без текста и тегов; «Копировать текст» ставит `ClipDescription.EXTRA_IS_SENSITIVE`; напоминание без заголовка и скрыто на экране блокировки; провайдер заголовков из ЛР2 секретные заметки не отдаёт. | `ui/note/SecureNote.kt`, `ui/common/NoteRow.kt`, `reminder/ReminderScheduler.kt`, `data/db/NoteDao.kt` |
+
+## Тесты
+
+```bash
+./gradlew :notes:testDebugUnitTest            # NoteRules, LikePattern, репозиторий
+./gradlew :notes:connectedDebugAndroidTest    # Room: поиск, сортировки, миграция 1 → 2
+```
+
+- `testDebugUnitTest` : BUILD SUCCESSFUL, 19 тестов, 0 ошибок
+- `connectedDebugAndroidTest` (Xiaomi, Android 16) : BUILD SUCCESSFUL, 9 тестов, 0 ошибок
+
+![Unit-тесты](Docs/lr3-unit-tests.png)
+![Room-тесты](Docs/lr3-room-tests.png)

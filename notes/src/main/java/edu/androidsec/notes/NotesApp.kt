@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import edu.androidsec.notes.di.AppContainer
 import edu.androidsec.notes.reminder.ReminderScheduler
+import kotlinx.coroutines.launch
 
 class NotesApp : Application() {
 
@@ -13,6 +14,11 @@ class NotesApp : Application() {
     override fun onCreate() {
         super.onCreate()
         createReminderChannel()
+        // ЛР3, пункт 5: если процесс убили в течение 5 секунд после «Удалить»,
+        // заметка не теряется — пометка удаления снимается при следующем запуске.
+        container.appScope.launch {
+            container.pendingDeletions.recoverInterrupted(container.processStartedAt)
+        }
     }
 
     /** Канал уведомлений создаётся один раз при старте; id канала фиксирован заданием. */
