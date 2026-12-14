@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -42,7 +43,7 @@ import edu.androidsec.notes.ui.navigation.NoteRoute
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
+fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
     val viewModel: NotesListViewModel = viewModel {
@@ -74,6 +75,7 @@ fun NotesListScreen(onOpenNote: (Long) -> Unit, onSearch: () -> Unit) {
         onOpen = onOpenNote,
         onAdd = { onOpenNote(NoteRoute.NEW_NOTE_ID) },
         onSearch = onSearch,
+        onSettings = onSettings,
         onDelete = viewModel::delete,
     )
 }
@@ -86,6 +88,7 @@ private fun NotesListContent(
     onOpen: (Long) -> Unit,
     onAdd: () -> Unit,
     onSearch: () -> Unit,
+    onSettings: () -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     Scaffold(
@@ -95,6 +98,9 @@ private fun NotesListContent(
                 actions = {
                     IconButton(onClick = onSearch) {
                         Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search_title))
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title))
                     }
                 },
             )

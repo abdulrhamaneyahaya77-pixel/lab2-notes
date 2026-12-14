@@ -85,6 +85,12 @@ class NoteSearchDaoTest {
     }
 
     @Test
+    fun secretNotes_areExcludedFromSearch() = runBlocking {
+        dao.upsert(NoteEntity(id = 8, title = "", body = "", photoPath = null, updatedAt = 80, isSecret = true))
+        assertEquals(7, search("").size)
+    }
+
+    @Test
     fun sortByTitle_isAlphabeticalIgnoringCase() = runBlocking {
         val ids = dao.searchOrderByTitle(LikePattern.contains("")).first().map { it.title }
         assertEquals(listOf("apple", "Banana", "file_name", "fileXname", "Путь", "Скидка 100%", "Скидка 1000"), ids)

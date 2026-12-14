@@ -5,9 +5,13 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import edu.androidsec.notes.crypto.TextCipher
 
-/** ЛР3: версия 2 (теги, секретность, удаление с отменой), миграция — [MIGRATION_1_2]. */
-@Database(entities = [NoteEntity::class], version = 2, exportSchema = false)
+/**
+ * ЛР3: версия 2 (теги, секретность, удаление с отменой).
+ * ЛР4: версия 3 (зашифрованные поля секретных заметок), миграция — [Migration2To3].
+ */
+@Database(entities = [NoteEntity::class], version = 3, exportSchema = false)
 abstract class NotesDatabase : RoomDatabase() {
 
     abstract fun noteDao(): NoteDao
@@ -15,9 +19,9 @@ abstract class NotesDatabase : RoomDatabase() {
     companion object {
         const val NAME = "notes.db"
 
-        fun create(context: Context): NotesDatabase =
+        fun create(context: Context, cipher: TextCipher): NotesDatabase =
             Room.databaseBuilder(context.applicationContext, NotesDatabase::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, Migration2To3(cipher))
                 .addCallback(SeedCallback)
                 .build()
     }

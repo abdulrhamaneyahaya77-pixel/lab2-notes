@@ -11,6 +11,10 @@ data object ListRoute
 @Serializable
 data object SearchRoute
 
+/** ЛР4: настройки (шаблон секретной заметки). */
+@Serializable
+data object SettingsRoute
+
 /** Экран заметки; `id == NEW_NOTE_ID` — новая заметка. */
 @Serializable
 data class NoteRoute(val id: Long) {

@@ -84,4 +84,10 @@
     <string name="search_empty">Ничего не найдено</string>
     <string name="sort_title">По заголовку</string>
     <string name="sort_updated">Сначала новые</string>
+    <!-- ЛР4: шаблон секретной заметки -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_template_title">Шаблон новой секретной заметки</string>
+    <string name="settings_template_hint">Подставляется в текст новой заметки, когда её отмечают секретной. Хранится зашифрованным (AES-GCM, ключ в Android Keystore).</string>
+    <string name="settings_template_label">Текст шаблона</string>
+    <string name="settings_template_saved">Шаблон сохранён</string>
 </resources>

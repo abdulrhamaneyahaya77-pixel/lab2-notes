@@ -25,12 +25,14 @@ interface NoteDao {
     suspend fun upsert(note: NoteEntity): Long
 
     // ---------- ЛР3, пункт 4: поиск. Одна сортировка — один готовый запрос. ----------
+    // ЛР4: секретные заметки в поиск не попадают — их поля в базе зашифрованы.
 
     /** [pattern] уже экранирован ([edu.androidsec.notes.data.LikePattern]): `\` — escape-символ. */
     @Query(
         """
         SELECT * FROM notes
         WHERE deleted_at IS NULL
+          AND is_secret = 0
           AND (title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\')
         ORDER BY title COLLATE NOCASE ASC, id ASC
         """
@@ -41,6 +43,7 @@ interface NoteDao {
         """
         SELECT * FROM notes
         WHERE deleted_at IS NULL
+          AND is_secret = 0
           AND (title LIKE :pattern ESCAPE '\' OR body LIKE :pattern ESCAPE '\')
         ORDER BY updated_at DESC, id DESC
         """

@@ -1,5 +1,6 @@
 package edu.androidsec.notes.data
 
+import edu.androidsec.notes.crypto.AesGcmTextCipher
 import edu.androidsec.notes.data.db.NoteDao
 import edu.androidsec.notes.data.db.NoteEntity
 import edu.androidsec.notes.domain.InvalidNoteException
@@ -10,20 +11,27 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import javax.crypto.KeyGenerator
 
-/** ЛР3, пункт 2: репозиторий не пишет в базу заметку, нарушающую правила, даже минуя экран. */
+/**
+ * ЛР3, пункт 2: недопустимая заметка не попадает в базу.
+ * ЛР4, пункт 3: секретная заметка попадает в базу только зашифрованной.
+ */
 class RoomNotesRepositoryTest {
 
     private class RecordingDao : NoteDao {
-        val inserted = mutableListOf<NoteEntity>()
-        override fun observeAll(): Flow<List<NoteEntity>> = flowOf(inserted)
-        override suspend fun getById(id: Long): NoteEntity? = inserted.find { it.id == id }
+        val rows = linkedMapOf<Long, NoteEntity>()
+        override fun observeAll(): Flow<List<NoteEntity>> = flowOf(rows.values.toList())
+        override suspend fun getById(id: Long): NoteEntity? = rows[id]
         override suspend fun upsert(note: NoteEntity): Long {
-            inserted += note
-            return inserted.size.toLong()
+            val id = if (note.id == 0L) rows.size + 1L else note.id
+            rows[id] = note.copy(id = id)
+            return id
         }
         override fun searchOrderByTitle(pattern: String): Flow<List<NoteEntity>> = flowOf(emptyList())
         override fun searchOrderByUpdatedDesc(pattern: String): Flow<List<NoteEntity>> = flowOf(emptyList())
@@ -35,13 +43,14 @@ class RoomNotesRepositoryTest {
     }
 
     private val dao = RecordingDao()
-    private val repository = RoomNotesRepository(dao, clock = { 1_000L })
+    private val cipher = AesGcmTextCipher { KeyGenerator.getInstance("AES").apply { init(256) }.generateKey() }
+    private val repository = RoomNotesRepository(dao, cipher, clock = { 1_000L })
 
     @Test
     fun validNote_isSaved() = runBlocking {
         repository.save(Note(title = "ok", body = "text", tags = listOf("a", "b-2")))
-        assertEquals(1, dao.inserted.size)
-        assertEquals("a b-2", dao.inserted.single().tags)
+        assertEquals(1, dao.rows.size)
+        assertEquals("a b-2", dao.rows.values.single().tags)
     }
 
     @Test
@@ -52,6 +61,7 @@ class RoomNotesRepositoryTest {
             Note(body = "b".repeat(5001)),
             Note(tags = listOf("DROP TABLE")),
             Note(tags = List(6) { "t$it" }),
+            Note(title = "t".repeat(101), isSecret = true),
         )
         bad.forEach { note ->
             try {
@@ -61,7 +71,7 @@ class RoomNotesRepositoryTest {
                 assertTrue(e.errors.isNotEmpty())
             }
         }
-        assertTrue(dao.inserted.isEmpty())
+        assertTrue(dao.rows.isEmpty())
     }
 
     @Test
@@ -72,5 +82,39 @@ class RoomNotesRepositoryTest {
         } catch (e: InvalidNoteException) {
             assertEquals(listOf(NoteError.TOO_MANY_TAGS), e.errors)
         }
+    }
+
+    @Test
+    fun secretNote_isStoredEncrypted_andReadBackDecrypted() = runBlocking {
+        val note = Note(title = "PIN карты", body = "1234", tags = listOf("bank"), isSecret = true)
+        val id = repository.save(note)
+
+        val row = dao.rows.getValue(id)
+        assertEquals("", row.title)
+        assertEquals("", row.body)
+        assertEquals("", row.tags)
+        assertNotNull(row.titleCt); assertNotNull(row.bodyCt); assertNotNull(row.tagsCt)
+        assertEquals(12, row.titleIv!!.size)
+        assertTrue(!row.titleIv!!.contentEquals(row.bodyIv!!))
+
+        val read = repository.get(id)!!
+        assertEquals(note.title, read.title)
+        assertEquals(note.body, read.body)
+        assertEquals(note.tags, read.tags)
+        assertTrue(read.isSecret)
+    }
+
+    @Test
+    fun markingSecret_encrypts_andUnmarking_decrypts() = runBlocking {
+        val id = repository.save(Note(title = "обычная", body = "текст"))
+        assertEquals("обычная", dao.rows.getValue(id).title)
+
+        repository.save(repository.get(id)!!.copy(isSecret = true))
+        assertEquals("", dao.rows.getValue(id).title)
+        assertNotNull(dao.rows.getValue(id).titleCt)
+
+        repository.save(repository.get(id)!!.copy(isSecret = false))
+        assertEquals("обычная", dao.rows.getValue(id).title)
+        assertNull(dao.rows.getValue(id).titleCt)
     }
 }

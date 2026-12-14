@@ -397,3 +397,33 @@ Warning: Activity not started, intent has been delivered to currently running to
 
 ![Unit-тесты](Docs/lr3-unit-tests.png)
 ![Room-тесты](Docs/lr3-room-tests.png)
+
+---
+
+# Лабораторная работа #4. Шифрование
+
+Ветка `lr4`, ответвлена от `lr3`.
+
+| Пункт | Решение | Файлы |
+|---|---|---|
+| 1. Шифрование полей | `AES/GCM/NoPadding`, ключ AES-256 в `AndroidKeyStore` (`setRandomizedEncryptionRequired(true)`). На каждую операцию — новый `Cipher` без заданного IV: IV генерирует Keystore. Для заголовка, текста и тегов секретной заметки хранятся шифртекст и IV каждого поля (`*_ct`, `*_iv`). AAD = имя поля: шифртекст заголовка нельзя подставить вместо текста. | `crypto/TextCipher.kt`, `data/db/NoteEntity.kt`, `data/db/NoteCodec.kt` |
+| 2. Миграция | Версия 2 → 3: шесть колонок `BLOB`, затем в той же транзакции миграции каждая секретная заметка шифруется, а `title`, `body`, `tags` очищаются. id, даты, `is_secret`, `deleted_at` сохраняются; строки обычных заметок не меняются. Тест: одна обычная и одна секретная заметка. | `data/db/Migrations.kt`, `androidTest/.../MigrationTest.kt` |
+| 3. Чтение и сохранение | `RoomNotesRepository` шифрует при создании, изменении и при отметке заметки секретной (и расшифровывает обратно, если отметку снять). В списке — заголовок и замок. Секретные заметки исключены из поиска (`AND is_secret = 0`). | `data/NotesRepository.kt`, `data/db/NoteDao.kt` |
+| 4. Функции ЛР2–ЛР3 | Без изменений; тесты ЛР3 проходят. | — |
+| 5. Шаблон в DataStore | Экран «Настройки» (шестерёнка в списке): шаблон текста новой секретной заметки. В Preferences DataStore лежат только шифртекст и IV (Base64), отдельный ключ Keystore. Шаблон подставляется, когда новую пустую заметку отмечают секретной. | `settings/SecretTemplateStore.kt`, `ui/settings/SettingsScreen.kt` |
+| 6. Резервное копирование | `notes.db` (+ `-wal`, `-shm`, `-journal`) и `datastore/secret_template.preferences_pb` исключены из облачной копии и из переноса на новое устройство. Ключ Keystore в копию не попадает, поэтому восстановленные шифртексты были бы бесполезны. | `res/xml/data_extraction_rules.xml`, `res/xml/backup_rules.xml`, манифест |
+
+## Демонстрация миграции
+
+1. Собрать и установить ветку `lr3`, создать секретную заметку.
+2. Без удаления приложения собрать и установить `lr4`.
+3. Android Studio → **App Inspection → Database Inspector** → `notes.db` → `notes`: у секретной заметки `title`, `body`, `tags` пустые, заполнены `*_ct` и `*_iv`; у обычных — как раньше. В приложении секретная заметка открывается с прежним текстом.
+
+## Тесты ЛР4
+
+```bash
+./gradlew :notes:testDebugUnitTest            # + AesGcmTextCipherTest, шифрование в репозитории
+./gradlew :notes:connectedDebugAndroidTest    # + миграция 2 → 3 с настоящим ключом Keystore
+```
+
+<!-- LR4-TESTS: вставьте сюда итог обеих команд и снимок Database Inspector -->
